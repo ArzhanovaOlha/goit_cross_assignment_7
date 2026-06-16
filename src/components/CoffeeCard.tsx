@@ -8,6 +8,11 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+} from 'react-native-reanimated';
 import { COLORS } from '../constants/colors';
 import { FONT_SIZE, FONT_WEIGHT } from '../constants/typography';
 import { HeartIcon, StarIcon } from './Icons';
@@ -24,7 +29,7 @@ interface Props {
   onToggleFavourite?: () => void;
 }
 
-export default function CoffeeCard({
+function CoffeeCard({
   name,
   type,
   price,
@@ -40,7 +45,16 @@ export default function CoffeeCard({
   // Two columns with gap and padding
   const cardWidth = (width - 48 - 12) / 2;
 
+  // Reanimated: scale bounce on heart tap
+  const heartScale = useSharedValue(1);
+  const heartAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: heartScale.value }],
+  }));
+
   const toggleFav = () => {
+    heartScale.value = withSpring(1.5, { damping: 4, stiffness: 300 }, () => {
+      heartScale.value = withSpring(1);
+    });
     setFavourite(prev => !prev);
     onToggleFavourite?.();
   };
@@ -53,7 +67,9 @@ export default function CoffeeCard({
       <View style={styles.imageWrapper}>
         <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
         <TouchableOpacity style={styles.heartButton} onPress={toggleFav} activeOpacity={0.8}>
-          <HeartIcon size={20} color={favourite ? COLORS.favorite : COLORS.textSecondary} />
+          <Animated.View style={heartAnimStyle}>
+            <HeartIcon size={20} color={favourite ? COLORS.favorite : COLORS.textSecondary} />
+          </Animated.View>
         </TouchableOpacity>
         {rating != null && (
           <View style={styles.ratingBadge}>
@@ -79,6 +95,8 @@ export default function CoffeeCard({
     </TouchableOpacity>
   );
 }
+
+export default React.memo(CoffeeCard);
 
 const styles = StyleSheet.create({
   card: {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View,
   FlatList,
@@ -47,6 +47,29 @@ function mapApiItem(apiItem: ApiCoffeeItem): CoffeeItem {
   };
 }
 
+// Wrapper with stable onPress — lets React.memo on CoffeeCard actually skip re-renders
+const CoffeeCardItem = React.memo(function CoffeeCardItem({
+  item,
+  onOpenDetails,
+}: {
+  item: CoffeeItem;
+  onOpenDetails: (item: CoffeeItem) => void;
+}) {
+  const handlePress = useCallback(() => onOpenDetails(item), [item, onOpenDetails]);
+  return (
+    <CoffeeCard
+      name={item.name}
+      type={item.type}
+      price={item.price}
+      rating={item.rating}
+      imageUrl={item.imageUrl}
+      isFavourite={item.isFavourite}
+      onPress={handlePress}
+      onAddToCart={handlePress}
+    />
+  );
+});
+
 type Props = NativeStackScreenProps<HomeStackParamList, typeof SCREENS.HOME>;
 
 export default function HomeScreen({ navigation }: Props) {
@@ -68,22 +91,23 @@ export default function HomeScreen({ navigation }: Props) {
       .finally(() => setLoading(false));
   }, []);
 
-  const openDetails = (item: CoffeeItem) => {
-    // Navigate to the details screen, passing the full item as params (includes itemId)
+  const openDetails = useCallback((item: CoffeeItem) => {
     navigation.navigate(SCREENS.COFFEE_DETAILS, item);
-  };
+  }, [navigation]);
 
-  // Rendered above the grid: header bar, search, banner, category pills
-  const ListHeader = () => (
+  const onCartPress = useCallback(() => navigation.navigate(SCREENS.CART), [navigation]);
+  const onMenuPress = useCallback(() => navigation.dispatch(DrawerActions.openDrawer()), [navigation]);
+
+  // useMemo prevents re-creating the header JSX on every render
+  const listHeader = useMemo(() => (
     <>
       <Header
         logoUrl="https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=80"
         greeting="Good morning! ☕"
         title="What's your order?"
         cartCount={cartCount}
-        onCartPress={() => navigation.navigate(SCREENS.CART)}
-        // DrawerActions bubbles up to the nearest DrawerNavigator
-        onMenuPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+        onCartPress={onCartPress}
+        onMenuPress={onMenuPress}
       />
 
       <View style={styles.section}>
@@ -119,7 +143,11 @@ export default function HomeScreen({ navigation }: Props) {
         />
       </View>
     </>
-  );
+  ), [cartCount, onCartPress, onMenuPress]);
+
+  const renderItem = useCallback(({ item }: { item: CoffeeItem }) => (
+    <CoffeeCardItem item={item} onOpenDetails={openDetails} />
+  ), [openDetails]);
 
   // Shown in place of the grid while loading or when an error occurs
   const renderEmpty = () => {
@@ -150,21 +178,9 @@ export default function HomeScreen({ navigation }: Props) {
         data={items}
         keyExtractor={item => item.id}
         numColumns={2}
-        // Gap and horizontal padding for each two-column row
         columnWrapperStyle={styles.row}
-        renderItem={({ item }) => (
-          <CoffeeCard
-            name={item.name}
-            type={item.type}
-            price={item.price}
-            rating={item.rating}
-            imageUrl={item.imageUrl}
-            isFavourite={item.isFavourite}
-            onPress={() => openDetails(item)}
-            onAddToCart={() => openDetails(item)}
-          />
-        )}
-        ListHeaderComponent={<ListHeader />}
+        renderItem={renderItem}
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={renderEmpty}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
